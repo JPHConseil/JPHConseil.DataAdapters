@@ -10,6 +10,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "docs", "docs", "{287820AE-E
 		LICENCE.md = LICENCE.md
 		NugetREADME.md = NugetREADME.md
 		README.md = README.md
+		docs\Using-DataAdapters.md = docs\Using-DataAdapters.md
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{D2AF53BB-3AFA-48D7-94CD-91B9340B2BF9}"

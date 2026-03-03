@@ -7,35 +7,19 @@ namespace JPHConseil.DataAdapters.Sql
     {
         private readonly string _partitionIdName;
         protected string PartitionIdName => _partitionIdName;
-        public SqlPartitionDataAdapter(SqlDataAdapterConnection unitOfWork, TPId partitionId, string tableName, string partitionIdName) : base(unitOfWork, tableName)
+        public SqlPartitionDataAdapter(SqlDataAdapterConnection dataAdapterConnection, TPId partitionId, string tableName, string partitionIdName) : base(dataAdapterConnection, tableName)
         {
             _partitionIdName = partitionIdName;
             PartitionId = partitionId;
         }
-        public SqlPartitionDataAdapter(SqlDataAdapterConnection unitOfWork, string tableName, string partitionIdName) : base(unitOfWork, tableName)
-        {
-            _partitionIdName = partitionIdName;
-        }
-        public bool PartitionIdSet { get; private set; } = false;
-        public TPId PartitionId
-        {
-            get;
-            set
-            {
-                if (PartitionIdSet) throw new DataAdapterException("PartitionId is already set and cannot be changed");
-                field = value;
-                PartitionIdSet = true;
-            }
-        }
+        public TPId PartitionId { get; private set; }
 
         public override async Task<IEnumerable<T>> GetAllAsync()
         {
-            if (!PartitionIdSet) throw new DataAdapterException("PartitionId is not set");
             return await DataAdapterConnection.InnerDbConnection.QueryAsync<T>($"{GenerateSelectQuery()} WHERE {PartitionIdName}=@pid", new { pid = PartitionId });
         }
         public override async Task<IEnumerable<T>> GetAllAsync(string? fiqlQuery)
         {
-            if (!PartitionIdSet) throw new DataAdapterException("PartitionId is not set");
             if (!String.IsNullOrEmpty(fiqlQuery))
             {
                 var fiqlAttributes = GetFIQLProperties();

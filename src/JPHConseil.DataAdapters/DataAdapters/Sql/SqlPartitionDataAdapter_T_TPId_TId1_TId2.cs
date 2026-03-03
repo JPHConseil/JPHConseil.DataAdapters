@@ -1,5 +1,7 @@
 ﻿using Dapper;
 using JPHConseil.DataAdapters.FIQL;
+using System.Dynamic;
+using System.Reflection;
 
 namespace JPHConseil.DataAdapters.Sql
 {
@@ -8,29 +10,13 @@ namespace JPHConseil.DataAdapters.Sql
         protected readonly string _partitionIdName;
         protected string PartitionIdName => _partitionIdName;
         public bool EnforcePartitionId { get; private set; }
-        public bool PartitionIdSet { get; private set; } = false;
-        public TPId PartitionId
-        {
-            get;
-            set
-            {
-                if (PartitionIdSet) throw new DataAdapterException("PartitionId is already set and cannot be changed");
-                field = value;
-                PartitionIdSet = true;
-            }
-        }
-        public SqlPartitionDataAdapter(SqlDataAdapterConnection unitOfWork, TPId partitionId, string tableName, string partitionIdName, string id1Name, string id2Name, bool autoIncrementId = true, bool enforcePartitionId = false, IEnumerable<SqlEntropyDataAdapter>? entropyDataAdapters = null) : base(unitOfWork, tableName, id1Name, id2Name, entropyDataAdapters)
+        public TPId PartitionId { get; private set; }
+        public SqlPartitionDataAdapter(SqlDataAdapterConnection dataAdapterConnection, TPId partitionId, string tableName, string partitionIdName, string id1Name, string id2Name, bool enforcePartitionId = false, IEnumerable<SqlEntropyDataAdapter>? entropyDataAdapters = null) : base(dataAdapterConnection, tableName, id1Name, id2Name, entropyDataAdapters)
         {
             _partitionIdName = partitionIdName;
             EnforcePartitionId = enforcePartitionId;
             PartitionId = partitionId;
         }
-        public SqlPartitionDataAdapter(SqlDataAdapterConnection unitOfWork, string tableName, string partitionIdName, string id1Name, string id2Name, bool autoIncrementId = true, bool enforcePartitionId = false, IEnumerable<SqlEntropyDataAdapter>? entropyDataAdapters = null) : base(unitOfWork, tableName, id1Name, id2Name, entropyDataAdapters)
-        {
-            _partitionIdName = partitionIdName;
-            EnforcePartitionId = enforcePartitionId;
-        }
-
         private Dictionary<string, object> GenerateKey()
         {
             Dictionary<string, object> dictionary = new Dictionary<string, object>
@@ -70,12 +56,10 @@ namespace JPHConseil.DataAdapters.Sql
         }
         public override async Task<IEnumerable<T>> GetAllAsync()
         {
-            if (!PartitionIdSet) throw new DataAdapterException("PartitionId is not set");
             return await DataAdapterConnection.InnerDbConnection.QueryAsync<T>($"{GenerateSelectQuery()} WHERE {_partitionIdName}=@{_partitionIdName}", GenerateKey());
         }
         public override async Task<IEnumerable<T>> GetAllAsync(string? fiqlQuery)
         {
-            if (!PartitionIdSet) throw new DataAdapterException("PartitionId is not set");
             if (!String.IsNullOrEmpty(fiqlQuery))
             {
                 var fiqlAttributes = GetFIQLProperties();
@@ -93,24 +77,21 @@ namespace JPHConseil.DataAdapters.Sql
         }
         public override async Task<IEnumerable<T>> GetAllAsync(TId1 id1)
         {
-            if (!PartitionIdSet) throw new DataAdapterException("PartitionId is not set");
             return await DataAdapterConnection.InnerDbConnection.QueryAsync<T>($"{GenerateSelectQuery()} WHERE {Id1Name}=@{Id1Name} AND {_partitionIdName}=@{_partitionIdName}", GenerateKey(id1));
         }
         public override async Task<IEnumerable<T>> GetAllAsync(TId2 id2)
         {
-            if (!PartitionIdSet) throw new DataAdapterException("PartitionId is not set");
             return await DataAdapterConnection.InnerDbConnection.QueryAsync<T>($"{GenerateSelectQuery()} WHERE {Id2Name}=@{Id2Name} AND {_partitionIdName}=@{_partitionIdName}", GenerateKey(id2));
         }
         public override async Task<T?> GetAsync(TId1 id1, TId2 id2)
         {
-            if (!PartitionIdSet) throw new DataAdapterException("PartitionId is not set");
             return await DataAdapterConnection.InnerDbConnection.QuerySingleOrDefaultAsync<T>($"{GenerateSelectQuery()} WHERE {Id1Name}=@{Id1Name} AND {Id2Name}=@{Id2Name} AND {_partitionIdName}=@{_partitionIdName}", GenerateKey(id1, id2));
         }
-        public override async Task DeleteAsync(TId1 id1, TId2 id2)
+        public override async Task<int> DeleteAsync(TId1 id1, TId2 id2)
         {
-            if (!PartitionIdSet) throw new DataAdapterException("PartitionId is not set");
-            await DataAdapterConnection.InnerDbConnection.ExecuteAsync($"DELETE FROM {TableName} WHERE {Id1Name}=@{Id1Name} AND {Id2Name}=@{Id2Name} AND {_partitionIdName}=@{_partitionIdName}", GenerateKey(id1, id2));
-            if (null != EntropyDataAdapters) foreach (var entropyDataAdapter in EntropyDataAdapters) await entropyDataAdapter.UpdateAsync();
+            var nbRowAffected = await DataAdapterConnection.InnerDbConnection.ExecuteAsync($"DELETE FROM {TableName} WHERE {Id1Name}=@{Id1Name} AND {Id2Name}=@{Id2Name} AND {_partitionIdName}=@{_partitionIdName}", GenerateKey(id1, id2));
+            if (nbRowAffected > 0 && null != EntropyDataAdapters) foreach (var entropyDataAdapter in EntropyDataAdapters) await entropyDataAdapter.UpdateAsync();
+            return nbRowAffected;
         }
         private void CheckOrEnforcePartitionId(T t)
         {
@@ -124,19 +105,34 @@ namespace JPHConseil.DataAdapters.Sql
         }
         public override async Task InsertAsync(T t)
         {
-            if (!PartitionIdSet) throw new DataAdapterException("PartitionId is not set");
             CheckOrEnforcePartitionId(t);
             await base.InsertAsync(t);
             if (null != EntropyDataAdapters) foreach (var entropyDataAdapter in EntropyDataAdapters) await entropyDataAdapter.UpdateAsync();
         }
-        public override async Task UpdateAsync(T t)
+        public override async Task<int> UpdateAsync(T t)
         {
-            if (!PartitionIdSet) throw new DataAdapterException("PartitionId is not set");
             CheckOrEnforcePartitionId(t);
             var updateQuery = GenerateUpdateQuery();
             updateQuery += $" AND {_partitionIdName}=@{_partitionIdName}";
-            await DataAdapterConnection.InnerDbConnection.ExecuteAsync(updateQuery, t);
-            if (null != EntropyDataAdapters) foreach (var entropyDataAdapter in EntropyDataAdapters) await entropyDataAdapter.UpdateAsync();
+            var nbRowAffected = await DataAdapterConnection.InnerDbConnection.ExecuteAsync(updateQuery, t);
+            if (nbRowAffected > 0 && null != EntropyDataAdapters) foreach (var entropyDataAdapter in EntropyDataAdapters) await entropyDataAdapter.UpdateAsync();
+            return nbRowAffected;
+        }
+        public virtual async Task<int> UpdateAsync(TId1 id1, TId2 id2, T t)
+        {
+            var updateQuery = GenerateUpdateAllQuery();
+            dynamic sqlParameters = new ExpandoObject();
+            var dictionary = (IDictionary<string, object>)sqlParameters;
+
+            foreach (var property in t.GetType().GetProperties().Where(t => !t.GetCustomAttributes<DataAdapterPropertyAttribute>().Where(a => a.Ignore).Any()))
+                dictionary.Add(property.Name, property.GetValue(t));
+
+            dictionary.Add($"Current{Id1Name}", id1);
+            dictionary.Add($"Current{Id2Name}", id2);
+
+            var nbRowAffected = await DataAdapterConnection.InnerDbConnection.ExecuteAsync(updateQuery, dictionary);
+            if (nbRowAffected > 0 && null != EntropyDataAdapters) foreach (var entropyDataAdapter in EntropyDataAdapters) await entropyDataAdapter.UpdateAsync();
+            return nbRowAffected;
         }
     }
 }

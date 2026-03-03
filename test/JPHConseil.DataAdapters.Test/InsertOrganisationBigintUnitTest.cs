@@ -29,11 +29,11 @@ namespace JPHConseil.DataAdapters.Test
         }
         protected async Task InsertOrganizationBigints()
         {
-            List<Organization<long>> toInsert = new();
-            IOrganizationLongDA da = _uow.GetDataAdapter<IOrganizationLongDA>();
+            List<OrganizationModel<long>> toInsert = new();
+            IOrganizationLongDataAdapter da = _uow.GetDataAdapter<IOrganizationLongDataAdapter>();
             for (int i = 0; i < 10; i++)
             {
-                var record = new Organization<long>()
+                var record = new OrganizationModel<long>()
                 {
                     designation = i.ToString() + "." + (Random.Shared.Next() % 32)
                 };
@@ -52,7 +52,7 @@ namespace JPHConseil.DataAdapters.Test
 
         protected async Task DeleteOrganizationBigints()
         {
-            IOrganizationLongDA da = _uow.GetDataAdapter<IOrganizationLongDA>();
+            IOrganizationLongDataAdapter da = _uow.GetDataAdapter<IOrganizationLongDataAdapter>();
             var orgs = await da.GetAllAsync();
             Assert.AreEqual(10, orgs.Count());
 

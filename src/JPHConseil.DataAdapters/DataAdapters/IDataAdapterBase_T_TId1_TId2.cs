@@ -1,0 +1,13 @@
+namespace JPHConseil.DataAdapters
+{
+    public interface IDataAdapterBase<T, TId1, TId2> : IDataAdapterBase<T> where T : class
+    {
+        Task<IEnumerable<T>> GetAllAsync(TId1 id1);
+        Task<IEnumerable<T>> GetAllAsync(TId2 id2);
+        Task<T?> GetAsync(TId1 id1, TId2 id2);
+        Task<int> DeleteAsync(TId1 id1, TId2 id2);
+        Task InsertAsync(T t);
+        Task<int> UpdateAsync(T t);
+        Task<int> UpdateAsync(TId1 id1, TId2 id2, T t);
+    }
+}

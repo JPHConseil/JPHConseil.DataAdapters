@@ -51,11 +51,11 @@ namespace JPHConseil.DataAdapters.Test
         //}
         private async Task InsertOrganizationGuids()
         {
-            List<Organization<TGuid>> toInsert = new();
-            OrganizationGuidDA<TGuid> da = new((TestSqlDataAdapterConnection)_uow, _autoIncrement);
+            List<OrganizationModel<TGuid>> toInsert = new();
+            OrganizationGuidDataAdapter<TGuid> da = new((TestSqlDataAdapterConnection)_uow, _autoIncrement);
             for (int i = 0; i < 10; i++)
             {
-                var record = new Organization<TGuid>()
+                var record = new OrganizationModel<TGuid>()
                 {
                     designation = i.ToString() + "." + ((Random.Shared.Next() % 32) + 5)
                 };
@@ -115,7 +115,7 @@ namespace JPHConseil.DataAdapters.Test
         }*/
         private async Task DeleteOrganizationGuids()
         {
-            OrganizationGuidDA<TGuid> da = new((TestSqlDataAdapterConnection)_uow, _autoIncrement);
+            OrganizationGuidDataAdapter<TGuid> da = new((TestSqlDataAdapterConnection)_uow, _autoIncrement);
             var orgs = await da.GetAllAsync();
             Assert.AreEqual(10, orgs.Count());
 

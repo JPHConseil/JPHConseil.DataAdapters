@@ -20,5 +20,6 @@ namespace JPHConseil.DataAdapters
         /// <typeparam name="T"></typeparam>
         /// <returns></returns>
         public T GetDataAdapter<T>() where T : IDataAdapter;
+        public T GetDataAdapter<T, TPId>(TPId pId) where T : IPartitionDataAdapter<TPId>;
     }
 }

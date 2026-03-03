@@ -1,8 +1,7 @@
 namespace JPHConseil.DataAdapters
 {
-    public interface IPartitionDataAdapter<T, TPId, TId1, TId2> : IDataAdapter<T, TId1, TId2> where T : class
+    public interface IPartitionDataAdapter<T, TPId, TId1, TId2> : IDataAdapterBase<T, TId1, TId2>, IPartitionDataAdapter<TPId> where T : class
     {
-        TPId PartitionId { get; set; }
         bool EnforcePartitionId { get; }
     }
 }

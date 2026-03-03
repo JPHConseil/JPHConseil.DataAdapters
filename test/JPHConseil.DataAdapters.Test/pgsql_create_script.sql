@@ -23,3 +23,10 @@ CREATE TABLE user_bigint
 	organization_id BIGINT NOT NULL REFERENCES organization_bigint(id),
 	email VARCHAR(255) NOT NULL
 );
+
+CREATE TABLE entropy
+(
+	object_name VARCHAR(64) NOT NULL PRIMARY KEY,
+	object_entropy BIGINT NOT NULL,
+	object_changed_on TIMESTAMP NOT NULL
+);

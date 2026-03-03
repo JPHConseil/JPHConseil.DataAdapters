@@ -36,19 +36,19 @@ namespace JPHConseil.DataAdapters.Test
             await InsertOrganizationBigints();
             await InsertUserBigints();
 
-            OrganizationLongDA organizationDA = new((SqlDataAdapterConnection)_uow);
+            OrganizationLongDataAdapter organizationDA = new((SqlDataAdapterConnection)_uow);
             var organizations = await organizationDA.GetAllAsync();
             var orgToLeak = organizations.First();
             var orgToUse = organizations.Last();
-            var userDA = new UserLongDA((SqlDataAdapterConnection)_uow, orgToUse.id, false);
+            var userDA = _uow.GetDataAdapter<IUserLongDataAdapter, long>(orgToUse.id);
 
-            var user = new User<long>
+            var user = new UserModel<long>
             {
                 organization_id = orgToLeak.id,
                 email = "leak@" + orgToLeak.designation
             };
 
-            Assert.ThrowsExactlyAsync<DataAdapterException>(async () =>
+            await Assert.ThrowsExactlyAsync<DataAdapterException>(async () =>
             {
                 await userDA.InsertAsync(user);
             });
@@ -62,13 +62,13 @@ namespace JPHConseil.DataAdapters.Test
             await InsertOrganizationBigints();
             await InsertUserBigints();
 
-            OrganizationLongDA organizationDA = new((SqlDataAdapterConnection)_uow);
+            OrganizationLongDataAdapter organizationDA = new((SqlDataAdapterConnection)_uow);
             var organizations = await organizationDA.GetAllAsync();
             var orgToLeak = organizations.First();
             var orgToUse = organizations.Last();
-            var userDA = new UserLongDA((SqlDataAdapterConnection)_uow, orgToUse.id, true);
+            var userDA = _uow.GetDataAdapter<IUserLongEnforceDataAdapter, long>(orgToUse.id);
 
-            var user = new User<long>
+            var user = new UserModel<long>
             {
                 organization_id = orgToLeak.id,
                 email = "leak@" + orgToLeak.designation
@@ -85,15 +85,15 @@ namespace JPHConseil.DataAdapters.Test
 
         protected async Task InsertUserBigints()
         {
-            OrganizationLongDA organizationDA = new((SqlDataAdapterConnection)_uow);
+            OrganizationLongDataAdapter organizationDA = new((SqlDataAdapterConnection)_uow);
             var organizations = await organizationDA.GetAllAsync();
             foreach (var org in organizations)
             {
-                var userDA = new UserLongDA((SqlDataAdapterConnection)_uow, org.id, false);
+                var userDA = _uow.GetDataAdapter<IUserLongDataAdapter, long>(org.id);
                 var userCount = Int32.Parse(org.designation.Split('.')[1]);
                 for (int u = 0; u < userCount; u++)
                 {
-                    var user = new User<long>
+                    var user = new UserModel<long>
                     {
                         organization_id = org.id,
                         email = u + "@" + org.designation
@@ -105,7 +105,7 @@ namespace JPHConseil.DataAdapters.Test
 
             foreach (var org in organizations)
             {
-                var userDA = new UserLongDA((SqlDataAdapterConnection)_uow, org.id, false);
+                var userDA = _uow.GetDataAdapter<IUserLongDataAdapter, long>(org.id);
                 var userCount = Int32.Parse(org.designation.Split('.')[1]);
                 var users = await userDA.GetAllAsync();
                 Assert.AreEqual(userCount, users.Count());
@@ -114,11 +114,11 @@ namespace JPHConseil.DataAdapters.Test
 
         protected async Task DeleteUserBigints()
         {
-            OrganizationLongDA organizationDA = new((SqlDataAdapterConnection)_uow);
+            OrganizationLongDataAdapter organizationDA = new((SqlDataAdapterConnection)_uow);
             var organizations = await organizationDA.GetAllAsync();
             foreach (var org in organizations)
             {
-                var userDA = new UserLongDA((SqlDataAdapterConnection)_uow, org.id, false);
+                var userDA = _uow.GetDataAdapter<IUserLongDataAdapter, long>(org.id);
                 var users = await userDA.GetAllAsync();
                 foreach (var user in users)
                 {
@@ -128,7 +128,7 @@ namespace JPHConseil.DataAdapters.Test
 
             foreach (var org in organizations)
             {
-                var userDA = new UserLongDA((SqlDataAdapterConnection)_uow, org.id, false);
+                var userDA = _uow.GetDataAdapter<IUserLongDataAdapter, long>(org.id);
                 var users = await userDA.GetAllAsync();
                 Assert.AreEqual(0, users.Count());
             }
@@ -136,7 +136,7 @@ namespace JPHConseil.DataAdapters.Test
 
         protected async Task DeleteOrganizationBigints()
         {
-            OrganizationLongDA da = new((SqlDataAdapterConnection)_uow);
+            OrganizationLongDataAdapter da = new((SqlDataAdapterConnection)_uow);
             var orgs = await da.GetAllAsync();
             Assert.AreEqual(10, orgs.Count());
 

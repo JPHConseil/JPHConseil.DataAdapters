@@ -18,12 +18,12 @@ namespace JPHConseil.DataAdapters.Sql
         protected readonly IEnumerable<SqlEntropyDataAdapter>? EntropyDataAdapters;
         /// <summary>
         /// </summary>
-        /// <param name="unitOfWork"></param>
+        /// <param name="dataAdapterConnection"></param>
         /// <param name="tableName"></param>
         /// <param name="idName"></param>
         /// <param name="autoIncrementId"></param>
         /// <param name="entropyDataAdapters"></param>
-        protected SqlDataAdapter(SqlDataAdapterConnection unitOfWork, string tableName, string idName = "id", bool autoIncrementId = true, IEnumerable<SqlEntropyDataAdapter>? entropyDataAdapters = null) : base(unitOfWork, tableName)
+        protected SqlDataAdapter(SqlDataAdapterConnection dataAdapterConnection, string tableName, string idName = "id", bool autoIncrementId = true, IEnumerable<SqlEntropyDataAdapter>? entropyDataAdapters = null) : base(dataAdapterConnection, tableName)
         {
             _idName = idName;
             _autoIncrementId = autoIncrementId;
@@ -33,10 +33,11 @@ namespace JPHConseil.DataAdapters.Sql
         {
             return await DataAdapterConnection.InnerDbConnection.QuerySingleOrDefaultAsync<T>($"{GenerateSelectQuery()} WHERE {_idName}=@id", new { id });
         }
-        public virtual async Task DeleteAsync(TId id)
+        public virtual async Task<int> DeleteAsync(TId id)
         {
-            await DataAdapterConnection.InnerDbConnection.ExecuteAsync($"DELETE FROM {TableName} WHERE {_idName}=@id", new { id });
-            if (null != EntropyDataAdapters) foreach (var entropyDataAdapter in EntropyDataAdapters) await entropyDataAdapter.UpdateAsync();
+            var nbRowAffected = await DataAdapterConnection.InnerDbConnection.ExecuteAsync($"DELETE FROM {TableName} WHERE {_idName}=@id", new { id });
+            if (nbRowAffected > 0 && null != EntropyDataAdapters) foreach (var entropyDataAdapter in EntropyDataAdapters) await entropyDataAdapter.UpdateAsync();
+            return nbRowAffected;
         }
 
         public virtual async Task<TId> InsertAsync(T t)
@@ -92,15 +93,16 @@ namespace JPHConseil.DataAdapters.Sql
             return insertQuery.ToString();
         }
 
-        public virtual async Task UpdateAsync(T t)
+        public virtual async Task<int> UpdateAsync(T t)
         {
             var updateQuery = GenerateUpdateQuery();
 
-            await DataAdapterConnection.InnerDbConnection.ExecuteAsync(updateQuery, t);
-            if (null != EntropyDataAdapters) foreach (var entropyDataAdapter in EntropyDataAdapters) await entropyDataAdapter.UpdateAsync();
+            var nbRowAffected = await DataAdapterConnection.InnerDbConnection.ExecuteAsync(updateQuery, t);
+            if (nbRowAffected > 0 && null != EntropyDataAdapters) foreach (var entropyDataAdapter in EntropyDataAdapters) await entropyDataAdapter.UpdateAsync();
+            return nbRowAffected;
         }
 
-        public virtual async Task UpdateAsync(TId id, T t)
+        public virtual async Task<int> UpdateAsync(TId id, T t)
         {
             var updateQuery = GenerateUpdateAllQuery();
             dynamic sqlParameters = new ExpandoObject();
@@ -111,8 +113,9 @@ namespace JPHConseil.DataAdapters.Sql
 
             dictionary.Add($"Current{_idName}", id);
 
-            await DataAdapterConnection.InnerDbConnection.ExecuteAsync(updateQuery, dictionary);
-            if (null != EntropyDataAdapters) foreach (var entropyDataAdapter in EntropyDataAdapters) await entropyDataAdapter.UpdateAsync();
+            var nbRowAffected = await DataAdapterConnection.InnerDbConnection.ExecuteAsync(updateQuery, dictionary);
+            if (nbRowAffected > 0 && null != EntropyDataAdapters) foreach (var entropyDataAdapter in EntropyDataAdapters) await entropyDataAdapter.UpdateAsync();
+            return nbRowAffected;
         }
 
         protected string GenerateUpdateQuery()

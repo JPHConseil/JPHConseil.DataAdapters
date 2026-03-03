@@ -102,5 +102,17 @@ namespace JPHConseil.DataAdapters.Sql
             var assembly = Assembly.GetAssembly(typeof(T));
             return SqlDataAdapterNamespaceResolver.GetDataAdapter<T>(this, assembly);
         }
+
+        /// <summary>
+        /// Retrieves a partition data adapter of the specified type.
+        /// </summary>
+        /// <typeparam name="T">The type of data adapter to retrieve. Must be a reference type.</typeparam>
+        /// <returns>An instance of type T that represents the requested data adapter, or null if no adapter of the specified
+        /// type is available.</returns>
+        public virtual T GetDataAdapter<T, TPId>(TPId pId) where T : IPartitionDataAdapter<TPId>
+        {
+            var assembly = Assembly.GetAssembly(typeof(T));
+            return SqlDataAdapterNamespaceResolver.GetPartitionDataAdapter<T, TPId>(this, assembly, pId);
+        }
     }
 }
