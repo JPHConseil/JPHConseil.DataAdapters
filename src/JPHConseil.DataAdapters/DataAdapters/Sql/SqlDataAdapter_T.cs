@@ -125,6 +125,51 @@ namespace JPHConseil.DataAdapters.Sql
                 return await GetAllAsync();
             }
         }
+
+        private string GeneratePaginationClause(PageRequest req)
+        {
+            int offset = (req.PageNumber - 1) * req.PageSize;
+            string orderBy = req.OrderBy?.Any() == true
+                ? "ORDER BY " + string.Join(", ", req.OrderBy.Select(f => $"{f.Column} {(f.Descending ? "DESC" : "ASC")}"))
+                : string.Empty;
+
+            return DataAdapterConnection.InnerDbConnection.GetType().FullName switch
+            {
+                "System.Data.SqlClient.SqlConnection"
+                or "Microsoft.Data.SqlClient.SqlConnection" =>
+                    $"{(string.IsNullOrEmpty(orderBy) ? "ORDER BY (SELECT NULL)" : orderBy)} OFFSET {offset} ROWS FETCH NEXT {req.PageSize} ROWS ONLY",
+                _ => $"{orderBy} LIMIT {req.PageSize} OFFSET {offset}"
+            };
+        }
+
+        private string GenerateCountQuery(string? whereClause = null) =>
+            whereClause is null
+                ? $"SELECT COUNT(*) FROM {TableName}"
+                : $"SELECT COUNT(*) FROM {TableName} WHERE {whereClause}";
+
+        protected async Task<PagedResult<T>> ExecutePageQueryAsync(PageRequest pageRequest, string? whereClause = null, object? parameters = null)
+        {
+            var sql = whereClause is null
+                ? GenerateSelectQuery() + " " + GeneratePaginationClause(pageRequest)
+                : GenerateSelectQuery() + " WHERE " + whereClause + " " + GeneratePaginationClause(pageRequest);
+            var items = await DataAdapterConnection.InnerDbConnection.QueryAsync<T>(sql, parameters);
+            long? totalCount = pageRequest.ComputeTotal
+                ? await DataAdapterConnection.InnerDbConnection.ExecuteScalarAsync<long>(GenerateCountQuery(whereClause), parameters)
+                : null;
+            return new PagedResult<T> { Items = items, PageNumber = pageRequest.PageNumber, PageSize = pageRequest.PageSize, TotalCount = totalCount };
+        }
+
+        public virtual Task<PagedResult<T>> GetPageAsync(PageRequest pageRequest) =>
+            ExecutePageQueryAsync(pageRequest);
+
+        public virtual Task<PagedResult<T>> GetPageAsync(PageRequest pageRequest, string? fiqlQuery)
+        {
+            if (string.IsNullOrEmpty(fiqlQuery))
+                return GetPageAsync(pageRequest);
+
+            var wc = new FIQLParser().Parse(fiqlQuery).ComputeWhereClause(GetFIQLProperties());
+            return ExecutePageQueryAsync(pageRequest, wc.whereSqlStatement, wc.sqlParameters);
+        }
     }
 }
 

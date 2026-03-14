@@ -1,4 +1,5 @@
 ﻿using Dapper;
+using JPHConseil.DataAdapters.FIQL;
 using System.Dynamic;
 using System.Reflection;
 using System.Text;
@@ -32,6 +33,32 @@ namespace JPHConseil.DataAdapters.Sql
         public virtual async Task<IEnumerable<T>> GetAllAsync(TId1 id1, TId2 id2)
         {
             return await DataAdapterConnection.InnerDbConnection.QueryAsync<T>($"{GenerateSelectQuery()} WHERE {Id1Name}=@id1 AND {Id2Name}=@id2", new { id1, id2 });
+        }
+        public virtual Task<PagedResult<T>> GetPageAsync(TId1 id1, PageRequest pageRequest) =>
+            ExecutePageQueryAsync(pageRequest, $"{Id1Name}=@id1", new { id1 });
+
+        public virtual Task<PagedResult<T>> GetPageAsync(TId1 id1, PageRequest pageRequest, string? fiqlQuery)
+        {
+            if (string.IsNullOrEmpty(fiqlQuery))
+                return GetPageAsync(id1, pageRequest);
+
+            var wc = new FIQLParser().Parse(fiqlQuery).ComputeWhereClause(GetFIQLProperties());
+            wc.sqlParameters.Add("id1", id1);
+            return ExecutePageQueryAsync(pageRequest, $"{Id1Name}=@id1 AND " + wc.whereSqlStatement, wc.sqlParameters);
+        }
+
+        public virtual Task<PagedResult<T>> GetPageAsync(TId1 id1, TId2 id2, PageRequest pageRequest) =>
+            ExecutePageQueryAsync(pageRequest, $"{Id1Name}=@id1 AND {Id2Name}=@id2", new { id1, id2 });
+
+        public virtual Task<PagedResult<T>> GetPageAsync(TId1 id1, TId2 id2, PageRequest pageRequest, string? fiqlQuery)
+        {
+            if (string.IsNullOrEmpty(fiqlQuery))
+                return GetPageAsync(id1, id2, pageRequest);
+
+            var wc = new FIQLParser().Parse(fiqlQuery).ComputeWhereClause(GetFIQLProperties());
+            wc.sqlParameters.Add("id1", id1);
+            wc.sqlParameters.Add("id2", id2);
+            return ExecutePageQueryAsync(pageRequest, $"{Id1Name}=@id1 AND {Id2Name}=@id2 AND " + wc.whereSqlStatement, wc.sqlParameters);
         }
         public virtual async Task<T?> GetAsync(TId1 id1, TId2 id2, TId3 id3)
         {

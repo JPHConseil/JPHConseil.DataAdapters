@@ -83,6 +83,46 @@ namespace JPHConseil.DataAdapters.Sql
         {
             return await DataAdapterConnection.InnerDbConnection.QueryAsync<T>($"{GenerateSelectQuery()} WHERE {Id2Name}=@{Id2Name} AND {_partitionIdName}=@{_partitionIdName}", GenerateKey(id2));
         }
+        public override Task<PagedResult<T>> GetPageAsync(PageRequest pageRequest) =>
+            ExecutePageQueryAsync(pageRequest, $"{_partitionIdName}=@{_partitionIdName}", GenerateKey());
+
+        public override Task<PagedResult<T>> GetPageAsync(PageRequest pageRequest, string? fiqlQuery)
+        {
+            if (string.IsNullOrEmpty(fiqlQuery))
+                return GetPageAsync(pageRequest);
+
+            var wc = new FIQLParser().Parse(fiqlQuery).ComputeWhereClause(GetFIQLProperties());
+            wc.sqlParameters.Add(PartitionIdName, PartitionId);
+            return ExecutePageQueryAsync(pageRequest, $"{_partitionIdName}=@{_partitionIdName} AND " + wc.whereSqlStatement, wc.sqlParameters);
+        }
+
+        public override Task<PagedResult<T>> GetPageAsync(TId1 id1, PageRequest pageRequest) =>
+            ExecutePageQueryAsync(pageRequest, $"{Id1Name}=@{Id1Name} AND {_partitionIdName}=@{_partitionIdName}", GenerateKey(id1));
+
+        public override Task<PagedResult<T>> GetPageAsync(TId1 id1, PageRequest pageRequest, string? fiqlQuery)
+        {
+            if (string.IsNullOrEmpty(fiqlQuery))
+                return GetPageAsync(id1, pageRequest);
+
+            var wc = new FIQLParser().Parse(fiqlQuery).ComputeWhereClause(GetFIQLProperties());
+            wc.sqlParameters.Add(Id1Name, id1);
+            wc.sqlParameters.Add(PartitionIdName, PartitionId);
+            return ExecutePageQueryAsync(pageRequest, $"{Id1Name}=@{Id1Name} AND {_partitionIdName}=@{_partitionIdName} AND " + wc.whereSqlStatement, wc.sqlParameters);
+        }
+
+        public override Task<PagedResult<T>> GetPageAsync(TId2 id2, PageRequest pageRequest) =>
+            ExecutePageQueryAsync(pageRequest, $"{Id2Name}=@{Id2Name} AND {_partitionIdName}=@{_partitionIdName}", GenerateKey(id2));
+
+        public override Task<PagedResult<T>> GetPageAsync(TId2 id2, PageRequest pageRequest, string? fiqlQuery)
+        {
+            if (string.IsNullOrEmpty(fiqlQuery))
+                return GetPageAsync(id2, pageRequest);
+
+            var wc = new FIQLParser().Parse(fiqlQuery).ComputeWhereClause(GetFIQLProperties());
+            wc.sqlParameters.Add(Id2Name, id2);
+            wc.sqlParameters.Add(PartitionIdName, PartitionId);
+            return ExecutePageQueryAsync(pageRequest, $"{Id2Name}=@{Id2Name} AND {_partitionIdName}=@{_partitionIdName} AND " + wc.whereSqlStatement, wc.sqlParameters);
+        }
         public override async Task<T?> GetAsync(TId1 id1, TId2 id2)
         {
             return await DataAdapterConnection.InnerDbConnection.QuerySingleOrDefaultAsync<T>($"{GenerateSelectQuery()} WHERE {Id1Name}=@{Id1Name} AND {Id2Name}=@{Id2Name} AND {_partitionIdName}=@{_partitionIdName}", GenerateKey(id1, id2));

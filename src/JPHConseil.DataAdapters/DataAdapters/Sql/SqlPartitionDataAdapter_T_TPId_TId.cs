@@ -75,6 +75,18 @@ namespace JPHConseil.DataAdapters.Sql
                 return await GetAllAsync();
             }
         }
+        public override Task<PagedResult<T>> GetPageAsync(PageRequest pageRequest) =>
+            ExecutePageQueryAsync(pageRequest, $"{PartitionIdName}=@{PartitionIdName}", GenerateKey());
+
+        public override Task<PagedResult<T>> GetPageAsync(PageRequest pageRequest, string? fiqlQuery)
+        {
+            if (string.IsNullOrEmpty(fiqlQuery))
+                return GetPageAsync(pageRequest);
+
+            var wc = new FIQLParser().Parse(fiqlQuery).ComputeWhereClause(GetFIQLProperties());
+            wc.sqlParameters.Add(PartitionIdName, PartitionId);
+            return ExecutePageQueryAsync(pageRequest, $"{PartitionIdName}=@{PartitionIdName} AND " + wc.whereSqlStatement, wc.sqlParameters);
+        }
         public override async Task<T?> GetAsync(TId id)
         {
             return await DataAdapterConnection.InnerDbConnection.QuerySingleOrDefaultAsync<T>($"{GenerateSelectQuery()} WHERE {IdName}=@{IdName} AND {PartitionIdName}=@{PartitionIdName}", GenerateKey(id));

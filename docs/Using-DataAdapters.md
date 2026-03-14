@@ -25,7 +25,7 @@ generate correct code with this library. Read it fully before writing any adapte
 
 | Namespace | Contains |
 |---|---|
-| `JPHConseil.DataAdapters` | All interfaces, attributes, exceptions |
+| `JPHConseil.DataAdapters` | All interfaces, attributes, exceptions, `PageRequest`, `PagedResult<T>`, `SortField` |
 | `JPHConseil.DataAdapters.Sql` | Concrete SQL implementations and connection classes |
 | `JPHConseil.DataAdapters.FIQL` | FIQL parser and attributes |
 
@@ -67,21 +67,28 @@ adapter.
 string TableName { get; }
 Task<IEnumerable<T>> GetAllAsync();
 Task<IEnumerable<T>> GetAllAsync(string? fiqlQuery);
+Task<PagedResult<T>> GetPageAsync(PageRequest pageRequest);
+Task<PagedResult<T>> GetPageAsync(PageRequest pageRequest, string? fiqlQuery);
 ```
 
 ### `IDataAdapterBase<T, TId>`
 ```csharp
 Task<T?> GetAsync(TId id);
-Task<TId> InsertAsync(T t);       // returns the generated id (auto-increment) or default(TId)
+Task<TId> InsertAsync(T t);        // returns the generated id (auto-increment) or default(TId)
 Task<int> UpdateAsync(T t);        // matches by id property on entity
 Task<int> UpdateAsync(TId id, T t); // replaces all fields at given id
 Task<int> DeleteAsync(TId id);
+// Inherits GetPageAsync from IDataAdapterBase<T>
 ```
 
 ### `IDataAdapterBase<T, TId1, TId2>` (composite 2-key; no auto-increment)
 ```csharp
 Task<IEnumerable<T>> GetAllAsync(TId1 id1);   // filter by first key only
 Task<IEnumerable<T>> GetAllAsync(TId2 id2);   // filter by second key only
+Task<PagedResult<T>> GetPageAsync(TId1 id1, PageRequest pageRequest);
+Task<PagedResult<T>> GetPageAsync(TId1 id1, PageRequest pageRequest, string? fiqlQuery);
+Task<PagedResult<T>> GetPageAsync(TId2 id2, PageRequest pageRequest);
+Task<PagedResult<T>> GetPageAsync(TId2 id2, PageRequest pageRequest, string? fiqlQuery);
 Task<T?> GetAsync(TId1 id1, TId2 id2);
 Task InsertAsync(T t);                         // returns void (no auto-increment)
 Task<int> UpdateAsync(T t);
@@ -89,19 +96,22 @@ Task<int> UpdateAsync(TId1 id1, TId2 id2, T t);
 Task<int> DeleteAsync(TId1 id1, TId2 id2);
 ```
 
-Composite 3- and 4-key variants follow the same pattern, adding more partial GetAllAsync
-overloads.
+Composite 3- and 4-key variants follow the same pattern. The 3-key variant adds
+`GetPageAsync(TId1, TId2, PageRequest[, fiql])`. The 4-key variant further adds
+`GetPageAsync(TId1, TId2, TId3, PageRequest[, fiql])`.
 
 ### `IPartitionDataAdapter<T, TPId>` (read-only, partition-scoped)
 ```csharp
 TPId PartitionId { get; }
 // Inherits GetAllAsync() and GetAllAsync(fiql) — both auto-filter by PartitionId
+// Inherits GetPageAsync() and GetPageAsync(fiql) — both auto-filter by PartitionId
 ```
 
 ### `IPartitionDataAdapter<T, TPId, TId>`
 ```csharp
 bool EnforcePartitionId { get; }
 // Inherits all IDataAdapterBase<T,TId> methods — all auto-filter by PartitionId
+// Inherits GetPageAsync() and GetPageAsync(fiql) — both auto-filter by PartitionId
 ```
 
 ---
@@ -697,7 +707,104 @@ var allForTenant = await da.GetAllAsync(1L);   // filter by first key only
 
 ---
 
-## 17. Common mistakes and pitfalls
+## 17. Pagination
+
+### Types
+
+#### `SortField`
+```csharp
+public class SortField
+{
+    public string Column     { get; init; }  // database column name (case-sensitive)
+    public bool   Descending { get; init; }  // default false → ASC
+}
+```
+
+#### `PageRequest`
+```csharp
+public class PageRequest
+{
+    public int                     PageNumber   { get; init; } = 1;     // 1-based
+    public int                     PageSize     { get; init; } = 20;
+    public IEnumerable<SortField>? OrderBy      { get; init; }          // null → no ORDER BY
+    public bool                    ComputeTotal { get; init; } = true;  // false skips COUNT(*)
+}
+```
+
+#### `PagedResult<T>`
+```csharp
+public class PagedResult<T>
+{
+    public IEnumerable<T> Items      { get; init; }  // items on this page
+    public int            PageNumber { get; init; }
+    public int            PageSize   { get; init; }
+    public long?          TotalCount { get; init; }  // null when ComputeTotal = false
+    public int?           TotalPages { get; }        // computed; null when TotalCount is null
+}
+```
+
+### Usage
+
+```csharp
+// Basic — with total count (default)
+var page = await orgAdapter.GetPageAsync(new PageRequest
+{
+    PageNumber = 2,
+    PageSize   = 25
+});
+// page.TotalCount  → total matching rows
+// page.TotalPages  → total pages
+// page.Items       → 25 (or fewer on the last page) records
+
+// With ordering — multiple fields supported
+var page = await orgAdapter.GetPageAsync(new PageRequest
+{
+    PageNumber = 1,
+    PageSize   = 20,
+    OrderBy    =
+    [
+        new SortField { Column = "last_name" },
+        new SortField { Column = "first_name" },
+        new SortField { Column = "created_at", Descending = true }
+    ]
+});
+
+// With FIQL filter
+var page = await projectAdapter.GetPageAsync(
+    new PageRequest { PageNumber = 1, PageSize = 10 },
+    "status==active");
+
+// Without total count (skip COUNT(*) for better performance on large tables)
+var page = await orgAdapter.GetPageAsync(new PageRequest
+{
+    PageNumber   = 1,
+    PageSize     = 20,
+    ComputeTotal = false
+});
+// page.TotalCount → null
+// page.TotalPages → null
+
+// Partition adapter — partition filter is applied automatically
+var page = await userAdapter.GetPageAsync(new PageRequest { PageNumber = 1, PageSize = 50 });
+// Only returns records where organization_id = userAdapter.PartitionId
+```
+
+### SQL Server note
+
+SQL Server requires an `ORDER BY` clause before `OFFSET … FETCH`. When `OrderBy` is null or
+empty, the implementation automatically substitutes `ORDER BY (SELECT NULL)`, which produces
+an arbitrary but valid ordering. Provide an explicit `OrderBy` whenever deterministic ordering
+matters.
+
+### Performance note
+
+When `ComputeTotal = true` (the default), two queries are executed: the paginated `SELECT` and
+a `SELECT COUNT(*)` with the same `WHERE` clause. For large tables where the total count is not
+required (e.g., infinite-scroll UIs), set `ComputeTotal = false` to skip the count query.
+
+---
+
+## 18. Common mistakes and pitfalls
 
 ### DO NOT use `IDataAdapter` constraint for partition adapters
 ```csharp
